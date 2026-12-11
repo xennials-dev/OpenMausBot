@@ -2331,6 +2331,8 @@ export const StoreContext = createContext<{
   state: AppState;
   dispatch: React.Dispatch<Action>;
   flushBotPatches: (botId: string) => Promise<BotAnnouncement | null>;
+  /** Wait for task-scoped and bot-scoped execution settings before starting work. */
+  flushExecutionSettings?: (botId: string, threadId?: string) => Promise<void>;
   refreshInstances: (options?: { reportErrors?: boolean }) => Promise<void>;
   refreshModels: (instanceId: string) => Promise<void>;
 } | null>(null);
@@ -2387,6 +2389,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => botPatchQueue.dispose();
   }, [botPatchQueue]);
 
+  const waitForExecutionSettings = useCallback(async (expectedBots: Bot[], threadId?: string) => {
+    // Capture this send's task save before waiting on slower profile saves.
+    const taskWrite = threadId ? taskWrites.get(threadId)?.execution : undefined;
+    const defaultWrites = [...taskWrites.values()].filter((write) => write.updatesDefault && expectedBots.some((bot) => bot.id === write.botId));
+    await Promise.all([taskWrite, ...defaultWrites.map((write) => write.execution), ...expectedBots.map(async (expected) => {
+      const persisted = await botPatchQueue.flush(expected.id);
+      if (!persisted) return;
+      const expectedSelection = expected.modelSelection;
+      if (
+        approvalModeFor(persisted) !== approvalModeFor(expected) ||
+        (persisted.memoryEnabled !== false) !== (expected.memoryEnabled !== false) ||
+        persisted.modelSelection.instanceId !== expectedSelection.instanceId ||
+        persisted.modelSelection.model !== expectedSelection.model ||
+        persisted.modelSelection.effort !== expectedSelection.effort ||
+        persisted.modelSelection.variant !== expectedSelection.variant
+      ) {
+        throw new Error("The approval level, memory setting, or model could not be saved, so this work was not started");
+      }
+    })]);
+    if (threadId) await taskWrites.get(threadId)?.execution;
+  }, [botPatchQueue, taskWrites]);
+
+  const flushExecutionSettings = useCallback(async (botId: string, threadId?: string) => {
+    const bot = stateRef.current.bots.find((candidate) => candidate.id === botId);
+    await waitForExecutionSettings(bot ? [bot] : [], threadId);
+  }, [waitForExecutionSettings]);
+
   const dispatch = useMemo(() => {
     const navigation = new Map<string, number>();
     let selectionRevision = 0;
@@ -2407,28 +2436,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(patch),
       }).catch(() => {});
-    };
-
-    const waitForExecutionSettings = async (expectedBots: Bot[], threadId?: string) => {
-      // Capture this send's task save before waiting on slower profile saves.
-      const taskWrite = threadId ? taskWrites.get(threadId)?.execution : undefined;
-      const defaultWrites = [...taskWrites.values()].filter((write) => write.updatesDefault && expectedBots.some((bot) => bot.id === write.botId));
-      await Promise.all([taskWrite, ...defaultWrites.map((write) => write.execution), ...expectedBots.map(async (expected) => {
-        const persisted = await botPatchQueue.flush(expected.id);
-        if (!persisted) return;
-        const expectedSelection = expected.modelSelection;
-        if (
-          approvalModeFor(persisted) !== approvalModeFor(expected) ||
-          (persisted.memoryEnabled !== false) !== (expected.memoryEnabled !== false) ||
-          persisted.modelSelection.instanceId !== expectedSelection.instanceId ||
-          persisted.modelSelection.model !== expectedSelection.model ||
-          persisted.modelSelection.effort !== expectedSelection.effort ||
-          persisted.modelSelection.variant !== expectedSelection.variant
-        ) {
-          throw new Error("The approval level, memory setting, or model could not be saved, so this work was not started");
-        }
-      })]);
-      if (threadId) await taskWrites.get(threadId)?.execution;
     };
 
     const persistTaskPatch = (botId: string, threadId: string, patch: TaskUpdatePatch) => {
@@ -3178,7 +3185,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     };
     return wrapped;
-  }, [botPatchQueue]);
+  }, [botPatchQueue, waitForExecutionSettings]);
 
   const launched = useRef(false);
   useEffect(() => {
@@ -3579,8 +3586,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [botPatchQueue],
   );
   const value = useMemo(
-    () => ({ state, dispatch, flushBotPatches, refreshInstances, refreshModels }),
-    [state, dispatch, flushBotPatches, refreshInstances, refreshModels],
+    () => ({ state, dispatch, flushBotPatches, flushExecutionSettings, refreshInstances, refreshModels }),
+    [state, dispatch, flushBotPatches, flushExecutionSettings, refreshInstances, refreshModels],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
