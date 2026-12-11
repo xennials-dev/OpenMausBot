@@ -15,8 +15,8 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
   `service`); the desktop app always keeps `owner` behind its per-launch
   capability. Under `service` a session-less loopback request may use only
   `SERVICE_ALLOW` (`server/request-auth.ts`): health, who-am-I, edition,
-  brand, the bot list, thread messages, attachments and the bots' capability
-  routes under `/api/internal/*`. Work-control routes are additionally gated
+  brand and the bots' capability routes under `/api/internal/*`. Bot and
+  transcript reads, attachment reads, and work-control routes are gated
   by `x-openmausbot-service-relay`, whose value must match
   `OMB_SERVICE_RELAY_TOKEN`. Without that capability they answer 403, even on
   loopback.
@@ -100,9 +100,9 @@ pnpm exec vitest run server/request-auth.test.ts server/decision-log.test.ts \
   from its source and exercised route by route above.
 - "Always allow" by a refused member is covered by code, not by the fake
   engine, whose cards carry no allow key.
-- A bot's shell cannot use the work-control routes because engine environments
-  strip `OMB_SERVICE_RELAY_TOKEN`. Files its user owns remain readable by the
-  server process and require separate OS-level isolation.
+- A bot's shell cannot use the data or work-control routes because engine
+  environments strip `OMB_SERVICE_RELAY_TOKEN`. Files its user owns remain
+  readable by the server process and require separate OS-level isolation.
 - The Settings screens and the sign-in redirect were checked by rendering and
   unit tests, not in Electron or a browser.
 

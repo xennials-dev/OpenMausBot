@@ -47,6 +47,9 @@ export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: Re
 ];
 
 export const SERVICE_RELAY_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
+  { methods: ["GET"], path: /^\/api\/bots$/ },
+  { methods: ["GET"], path: /^\/api\/threads\/[\w-]+\/messages$/ },
+  { methods: ["GET"], path: /^\/api\/attachments\/[\w.-]+$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/tasks$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/messages\/guarded$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/requests\/[\w-]+$/ },

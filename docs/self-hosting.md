@@ -576,7 +576,8 @@ webhooks, sessions and pairing, people and sign-in lists, usage, budgets,
 the decision log, fleet, workspace backups, creating or loosening bots, and
 approving or answering any card. The Slack worker sends
 `x-openmausbot-service-relay` with `OMB_SERVICE_RELAY_TOKEN` for task creation,
-guarded sends, request status and stop, queue withdrawal, and card decline.
+bot and transcript reads, attachment reads, guarded sends, request status and
+stop, queue withdrawal, and card decline.
 Bot engines never inherit this environment variable. Without the token, those
 routes fail closed. Sessions — a portal sign-in, an email sign-in or a pairing — work
 exactly as before, with their own scopes.
@@ -606,12 +607,12 @@ With `service` on a self-hosted server:
 - A browser on an SSH tunnel gets the sign-in page instead of the app.
 - The MCP server script works with `OPENMAUSBOT_TOKEN` set to a paired session.
 
-The relay token closes the session-less work-control boundary. A bot shell
-cannot create or use a Full-access thread through the guarded worker routes,
-stop another request, withdraw its queue entry, or decline its card. Files the
-server's user owns (`config.json`, the engine's environment) are still
-readable from a bot's shell; isolating engines under a second user is a
-separate deployment change.
+The relay token closes the session-less data and work boundary. A bot shell
+cannot list other bots, read their transcripts or attachments, create or use a
+Full-access thread through the guarded worker routes, stop another request,
+withdraw its queue entry, or decline its card. Files the server's user owns
+(`config.json`, the engine's environment) are still readable from a bot's
+shell; isolating engines under a second user is a separate deployment change.
 
 ## Sign in with your email
 

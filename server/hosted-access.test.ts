@@ -372,13 +372,15 @@ describe("hosted bridge in the full server", () => {
     const health = await call("/api/health", { local: true });
     expect(health.status).toBe(200);
     expect(health.body.capabilities).toMatchObject({ guardedMessages: 1, guardedRequests: 1, sharedWorkspaceFullAccess: 1 });
-    expect((await call("/api/bots?messages=0", { local: true })).status).toBe(200);
+    expect((await call("/api/bots?messages=0", { local: true })).status).toBe(403);
+    expect((await call("/api/bots?messages=0", { local: true, relay: true })).status).toBe(200);
     const unrelayedTask = await call(`/api/bots/${botId}/tasks`, { method: "POST", local: true, body: { title: "Shell must not open Full", approvalMode: "full" } });
     expect(unrelayedTask.status).toBe(403);
     const task = await call(`/api/bots/${botId}/tasks`, { method: "POST", local: true, relay: true, body: { title: "Slack · C1 · 1.0", approvalMode: "full" } });
     expect(task.status, JSON.stringify(task.body)).toBe(201);
     const threadId = task.body.task.threadId as string;
-    const page = await call(`/api/threads/${threadId}/messages?limit=0`, { local: true });
+    expect((await call(`/api/threads/${threadId}/messages?limit=0`, { local: true })).status).toBe(403);
+    const page = await call(`/api/threads/${threadId}/messages?limit=0`, { local: true, relay: true });
     expect(page.status).toBe(200);
     const sendId = "slackjob_0123456789abcdef";
     const sent = await call(`/api/bots/${botId}/messages/guarded`, { method: "POST", local: true, relay: true, body: {
@@ -403,7 +405,7 @@ describe("hosted bridge in the full server", () => {
       expect(response.body.error).toMatch(/shared server/);
     }
     expect((await call("/api/auth/session", { cookie: admin })).status).toBe(200);
-    const bots = (await call("/api/bots?messages=0", { local: true })).body.bots;
+    const bots = (await call("/api/bots?messages=0", { local: true, relay: true })).body.bots;
     expect(bots.some((bot: any) => bot.name === "Rogue")).toBe(false);
     expect(bots.find((bot: any) => bot.id === botId).approvalMode).not.toBe("auto");
 

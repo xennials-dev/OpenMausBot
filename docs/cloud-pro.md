@@ -799,7 +799,7 @@ On the Cloud home (`server/shared-computers.ts`, `server/index.ts`):
 - On a Cloud home a request from the machine itself without a session (a
   bot's shell, any local process) is only a service, whatever
   `OMB_LOOPBACK_TRUST` says: it may reach the health check and a turn's own
-  capability routes. The Slack worker's guarded routes require
+  capability routes. The Slack worker's data and guarded routes require
   `x-openmausbot-service-relay` with `OMB_SERVICE_RELAY_TOKEN`, while a bot
   shell has no access to that token. A local process can decline a card only
   through that worker capability. It cannot open a pairing window, change a
