@@ -27,7 +27,7 @@ const SERVICE_SCOPES: readonly Scope[] = ["client"];
 /** What a `service`-trust loopback caller may reach: health and identity, the cloud Slack worker's routes (it
  * shares the workspace's network namespace), and the turn-scoped capability routes, whose bearer the handler checks.
  *
- * Routes that create or control work additionally require the worker-only relay capability below. */
+ * Data and work routes additionally require the worker-only relay capability below. */
 export const SERVICE_ALLOW: ReadonlyArray<{ methods: readonly string[]; path: RegExp }> = [
   { methods: ["GET"], path: /^\/api\/health$/ },
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
