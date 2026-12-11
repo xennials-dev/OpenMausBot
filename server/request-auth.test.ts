@@ -22,6 +22,7 @@ import {
   requiredScope,
   resolveLoopbackTrust,
   resolveRequestAuth,
+  serviceRelayRequired,
   sanitizeSource,
   serializeSessionCookie,
   sessionCookieName,
@@ -485,11 +486,12 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
   let sessions: SessionRegistry;
   const cookieName = "omb_session_8799_env";
   const local = { host: "127.0.0.1:8799" };
-  const check = (method: string, path: string, options: { trust?: "owner" | "service"; headers?: Record<string, string>; desktopToken?: string } = {}) =>
-    resolveRequestAuth(request({ ...local, ...options.headers }, method), {
+  const check = (method: string, path: string, options: { trust?: "owner" | "service"; headers?: Record<string, string>; desktopToken?: string; relay?: string } = {}) =>
+    resolveRequestAuth(request({ ...local, ...options.headers, ...(options.relay ? { "x-openmausbot-service-relay": options.relay } : {}) }, method), {
       sessions, cookieName, streamPath: "/api/events", url: new URL(path, "http://x"),
       ...(options.trust ? { loopbackTrust: options.trust } : {}),
       ...(options.desktopToken !== undefined ? { loopbackMutationToken: options.desktopToken } : {}),
+      serviceRelayToken: "relay-token",
     });
 
   beforeEach(() => {
@@ -539,13 +541,26 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
 
   it("lets a service reach only its routes, as a client without admin", () => {
     for (const [method, path] of SERVICE_CALLS) {
-      expect(check(method, path, { trust: "service" }).auth, `${method} ${path}`).toEqual({ kind: "loopback", scopes: ["client"], trust: "service" });
+      const relay = serviceRelayRequired(method, new URL(path, "http://x").pathname) ? "relay-token" : undefined;
+      const expected = relay ? { kind: "loopback", scopes: ["client"], trust: "service", serviceRelay: true } : { kind: "loopback", scopes: ["client"], trust: "service" };
+      expect(check(method, path, { trust: "service", relay }).auth, `${method} ${path}`).toEqual(expected);
     }
     for (const [method, path] of ADMIN_CALLS) {
       const denied = check(method, path, { trust: "service" });
       expect(denied.auth, `${method} ${path}`).toBeNull();
       expect(denied.status).toBe(403);
       expect(denied.error).toMatch(/shared server.*sign in/);
+    }
+  });
+
+  it("refuses worker routes from a bare loopback caller, including a near-miss relay token", () => {
+    for (const [method, path] of SERVICE_CALLS) {
+      if (!serviceRelayRequired(method, new URL(path, "http://x").pathname)) continue;
+      for (const relay of [undefined, "wrong-token"]) {
+        const denied = check(method, path, { trust: "service", relay });
+        expect(denied.auth, `${method} ${path} ${relay ?? "missing"}`).toBeNull();
+        expect(denied.status).toBe(403);
+      }
     }
   });
 

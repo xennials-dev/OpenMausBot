@@ -15,13 +15,11 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
   `service`); the desktop app always keeps `owner` behind its per-launch
   capability. Under `service` a session-less loopback request may use only
   `SERVICE_ALLOW` (`server/request-auth.ts`): health, who-am-I, edition,
-  brand, the bot list, thread messages, attachments, new threads, the guarded
-  send, the exact request fence and its stop, withdrawing a queued line,
-  `POST /api/threads/:id/respond` (decline only), and the bots' capability
-  routes under `/api/internal/*`. Everything else answers 403. That is
-  exactly the set the cloud Slack worker calls (checked against the cloud
-  repository's worker source, every released version), so the deployed
-  worker needs no change.
+  brand, the bot list, thread messages, attachments and the bots' capability
+  routes under `/api/internal/*`. Work-control routes are additionally gated
+  by `x-openmausbot-service-relay`, whose value must match
+  `OMB_SERVICE_RELAY_TOKEN`. Without that capability they answer 403, even on
+  loopback.
 - **The CLI under service trust.** `openmausbot serve` hands the server it
   starts a per-launch secret over the server's stdin; that secret opens
   `/api/auth/pairing` for that CLI alone, so `serve` still prints the first
@@ -102,11 +100,9 @@ pnpm exec vitest run server/request-auth.test.ts server/decision-log.test.ts \
   from its source and exercised route by route above.
 - "Always allow" by a refused member is covered by code, not by the fake
   engine, whose cards carry no allow key.
-- Not closed: a bot's shell under `service` trust can still use the guarded
-  route to post into an existing Full-access thread, or open one while shared
-  Full access is on, so a member can get Full-access work done without a
-  card. It can also stop a request and decline a card, and read files its
-  user owns. A worker-only relay token is the planned fix.
+- A bot's shell cannot use the work-control routes because engine environments
+  strip `OMB_SERVICE_RELAY_TOKEN`. Files its user owns remain readable by the
+  server process and require separate OS-level isolation.
 - The Settings screens and the sign-in redirect were checked by rendering and
   unit tests, not in Electron or a browser.
 

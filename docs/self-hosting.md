@@ -568,15 +568,17 @@ local requests: service trust (hosted workspace); without a session, loopback ma
 | Trust | Default for | A session-less loopback request may |
 |---|---|---|
 | `owner` | a self-hosted server, the desktop app | do everything, as today |
-| `service` | a hosted workspace: any of `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` or `OMB_ADMIN_MEMBERSHIP` set (shared-workspace Full access only works there, so it is covered too) | read health, who-am-I, the bot list, a thread's messages and a bot's picture; open a thread; send through the guarded route; watch and stop its exact request; withdraw a queued line; **decline** a card; use the bots' own capability routes (`/api/internal/*`, which check their own per-turn token) |
+| `service` | a hosted workspace: any of `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` or `OMB_ADMIN_MEMBERSHIP` set (shared-workspace Full access only works there, so it is covered too) | read health, who-am-I, the bot list, a thread's messages and a bot's picture; use the bots' own capability routes (`/api/internal/*`, which check their own per-turn token). The external worker gets work-control routes with a relay token. |
 
 Under `service`, everything else from loopback needs a real session and
 answers 403: settings and keys (`/api/config`), instances, MCP servers,
 webhooks, sessions and pairing, people and sign-in lists, usage, budgets,
 the decision log, fleet, workspace backups, creating or loosening bots, and
-approving or answering any card. The Slack worker (the only session-less
-local caller a hosted workspace has) needs nothing more and keeps working
-unchanged. Sessions — a portal sign-in, an email sign-in or a pairing — work
+approving or answering any card. The Slack worker sends
+`x-openmausbot-service-relay` with `OMB_SERVICE_RELAY_TOKEN` for task creation,
+guarded sends, request status and stop, queue withdrawal, and card decline.
+Bot engines never inherit this environment variable. Without the token, those
+routes fail closed. Sessions — a portal sign-in, an email sign-in or a pairing — work
 exactly as before, with their own scopes.
 
 Set `OMB_LOOPBACK_TRUST=service` on a self-hosted server people share (with
@@ -587,6 +589,9 @@ already need the app's own per-launch capability. MausBot Cloud ignores
 it too and is always `service` (docs/cloud-pro.md).
 
 With `service` on a self-hosted server:
+
+- Set `OMB_SERVICE_RELAY_TOKEN` to a random value of at least 256 bits in the
+  worker and server environments. Keep it outside the bot engine environment.
 
 - `openmausbot serve` still prints the first pairing code. It hands the
   server it starts a one-off secret over the server's stdin (never its
@@ -601,20 +606,12 @@ With `service` on a self-hosted server:
 - A browser on an SSH tunnel gets the sign-in page instead of the app.
 - The MCP server script works with `OPENMAUSBOT_TOKEN` set to a paired session.
 
-**What `service` does not close yet.** Any bot's shell can still do
-everything the Slack worker does, and on a shared workspace that is a real
-gap: it can post into any bot's thread through the guarded route, including
-an existing Full-access thread (`expectedApprovalMode: "full"`), and while
-shared Full access is on it can open new Full-access threads. Either way the
-work runs with Full access and no card, so a user who can talk to a bot
-can get Full access through it. It can also stop a request and decline a
-card. It cannot approve a card, change settings, keys, people or sessions,
-or loosen a bot's permissions. The planned fix is a relay token that only
-the Slack worker holds, so these routes stop answering session-less loopback
-at all; until then, turn shared Full access on only where every user may
-have Full access. Files the server's user owns (`config.json`, the engine's
-environment) are also still readable from a bot's shell; that needs a
-second user for engines, a separate change.
+The relay token closes the session-less work-control boundary. A bot shell
+cannot create or use a Full-access thread through the guarded worker routes,
+stop another request, withdraw its queue entry, or decline its card. Files the
+server's user owns (`config.json`, the engine's environment) are still
+readable from a bot's shell; isolating engines under a second user is a
+separate deployment change.
 
 ## Sign in with your email
 
