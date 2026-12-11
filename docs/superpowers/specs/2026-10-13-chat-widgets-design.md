@@ -272,7 +272,7 @@ URL cannot make a device call out on its own. On phones the type is named
 
 ## Known gaps (v1)
 
-- Desktop flushes pending bot settings before a press, but does not await the store-private task-settings save that a typed send awaits.
+- The desktop press path now shares the typed-send execution-settings barrier, so pending task-scoped and bot-scoped settings settle before a widget action is posted.
 
 ## Testing
 

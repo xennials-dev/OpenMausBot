@@ -43,7 +43,7 @@ export function WidgetMessage({ botId, threadId, message }: { botId: string; thr
 
 function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; threadId?: string; messageId: string; payload: WidgetPayload }) {
   const root = payload.root;
-  const { flushBotPatches } = useStore();
+  const { flushBotPatches, flushExecutionSettings } = useStore();
   const [settledHere, setSettledHere] = useState<WidgetSettled>();
   /**
    * Once the row has spoken since this card's last press, only the row decides, whichever of the patch frame and the
@@ -138,8 +138,11 @@ function WidgetCard({ botId, threadId, messageId, payload }: { botId: string; th
     setProblem(undefined);
     setSent(undefined);
     setPending(ref);
-    // Pending bot settings save before the press starts a turn; if that save fails, nothing is posted.
-    const saved: Promise<unknown> = Promise.resolve().then(() => flushBotPatches(botId));
+    // Pending execution settings must settle before the press starts a turn. If that save fails, nothing is posted.
+    const saved: Promise<void> = Promise.resolve().then(async () => {
+      if (flushExecutionSettings) await flushExecutionSettings(botId, threadId);
+      else await flushBotPatches(botId);
+    });
     const unsaved = (): WidgetSendResult => ({ ok: false, refused: false });
     void saved.then(() => sendWidgetAction({ botId, threadId, messageId, ref, rev: payload.rev ?? 0, values: sending, other: sendingOther, sendId }), unsaved).then((result) => {
       sendingNow.current = false;

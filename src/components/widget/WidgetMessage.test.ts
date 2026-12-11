@@ -29,7 +29,8 @@ const reply = (status: number, body: unknown) => new Response(JSON.stringify(bod
 const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 const openExternal = vi.fn(async (_url: string) => {});
 const flushBotPatches = vi.fn<(botId: string) => Promise<null>>();
-const store = { state: {}, dispatch: vi.fn(), flushBotPatches } as unknown as ReturnType<typeof useStore>;
+const flushExecutionSettings = vi.fn<(botId: string, threadId?: string) => Promise<void>>();
+const store = { state: {}, dispatch: vi.fn(), flushBotPatches, flushExecutionSettings: undefined as typeof flushExecutionSettings | undefined } as unknown as ReturnType<typeof useStore>;
 const inStore = (message: Message) => createElement(BotEditorStore, { value: store, children: createElement(WidgetMessage, { botId: "scout", threadId: "t1", message }) });
 
 let host: HTMLDivElement;
@@ -82,6 +83,8 @@ beforeEach(() => {
   fetchMock.mockImplementation(async () => reply(200, { ok: true }));
   flushBotPatches.mockReset();
   flushBotPatches.mockImplementation(async () => null);
+  flushExecutionSettings.mockReset();
+  store.flushExecutionSettings = undefined;
   openExternal.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("ogb", { openExternal });
@@ -648,6 +651,18 @@ describe("pressing", () => {
     expect(find('[data-ask-card="settled"]')).toBeNull();
     expect(find('[data-widget="w1"]')!.getAttribute("data-widget-state")).toBe("live");
     expect(button("Merge the two ready")!.disabled).toBe(false);
+  });
+
+  it("waits for task-scoped settings before it posts a press", async () => {
+    let saved!: () => void;
+    store.flushExecutionSettings = flushExecutionSettings;
+    flushExecutionSettings.mockImplementationOnce((_botId, _threadId) => new Promise<void>((resolve) => { saved = resolve; }));
+    mount(row(sample("pullRequests")));
+    await press(find<HTMLButtonElement>('[role="listitem"] > button')!);
+    expect(flushExecutionSettings).toHaveBeenCalledWith("scout", "t1");
+    expect(fetchMock).not.toHaveBeenCalled();
+    await act(async () => { saved(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("presses a list row by its node id, and from the keyboard when the row holds a control", async () => {
