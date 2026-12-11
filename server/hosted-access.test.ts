@@ -28,11 +28,12 @@ let policyBotId: string | undefined;
 const policyEvidence: unknown[] = [];
 const state = (role: string | null = "admin", outage = false, license: { features?: string[]; expiresAt?: string; invalid?: boolean } = {}) => writeFileSync(stateFile, JSON.stringify({ role, outage, license }));
 
-function call(path: string, options: { method?: string; cookie?: string; token?: string; local?: boolean; body?: unknown } = {}) {
+function call(path: string, options: { method?: string; cookie?: string; token?: string; local?: boolean; relay?: boolean; body?: unknown } = {}) {
   return new Promise<{ status: number; body: any; cookies: string[]; location?: string; contractVersion?: string | string[] }>((resolve, reject) => {
     const req = request({ hostname: "127.0.0.1", port: PORT, path, method: options.method ?? "GET", headers: {
       ...(options.local ? {} : { host: HOST, "x-forwarded-for": "203.0.113.8", "x-forwarded-proto": "https" }),
       ...(options.cookie ? { cookie: options.cookie } : {}), ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      ...(options.relay ? { "x-openmausbot-service-relay": fixtureEnv.OMB_SERVICE_RELAY_TOKEN } : {}),
       ...(options.body === undefined ? {} : { "content-type": "application/json" }),
     } }, (res) => {
       let raw = ""; res.on("data", (chunk) => raw += chunk);
@@ -129,6 +130,7 @@ beforeAll(async () => {
     OMB_STATIC_DIR: join(home, "static"), OMB_BROWSER_CONNECTION: join(home, "browser-connection.json"),
     OMB_ENTERPRISE_DIR: layer, OMB_LICENSE_KEY: "fixture-only", OMB_ADMIN_URL: "https://admin.example.test",
     OMB_ADMIN_WORKSPACE: "acme", OMB_PUBLIC_URL: `https://${HOST}`,
+    OMB_SERVICE_RELAY_TOKEN: "r".repeat(43),
     // These cases set fixtures up over loopback, so they keep the owner; the hosted default (service) has its own case.
     OMB_LOOPBACK_TRUST: "owner",
   }, stdio: ["ignore", "pipe", "pipe"] });
@@ -370,18 +372,22 @@ describe("hosted bridge in the full server", () => {
     const health = await call("/api/health", { local: true });
     expect(health.status).toBe(200);
     expect(health.body.capabilities).toMatchObject({ guardedMessages: 1, guardedRequests: 1, sharedWorkspaceFullAccess: 1 });
-    expect((await call("/api/bots?messages=0", { local: true })).status).toBe(200);
-    const task = await call(`/api/bots/${botId}/tasks`, { method: "POST", local: true, body: { title: "Slack · C1 · 1.0", approvalMode: "full" } });
+    expect((await call("/api/bots?messages=0", { local: true })).status).toBe(403);
+    expect((await call("/api/bots?messages=0", { local: true, relay: true })).status).toBe(200);
+    const unrelayedTask = await call(`/api/bots/${botId}/tasks`, { method: "POST", local: true, body: { title: "Shell must not open Full", approvalMode: "full" } });
+    expect(unrelayedTask.status).toBe(403);
+    const task = await call(`/api/bots/${botId}/tasks`, { method: "POST", local: true, relay: true, body: { title: "Slack · C1 · 1.0", approvalMode: "full" } });
     expect(task.status, JSON.stringify(task.body)).toBe(201);
     const threadId = task.body.task.threadId as string;
-    const page = await call(`/api/threads/${threadId}/messages?limit=0`, { local: true });
+    expect((await call(`/api/threads/${threadId}/messages?limit=0`, { local: true })).status).toBe(403);
+    const page = await call(`/api/threads/${threadId}/messages?limit=0`, { local: true, relay: true });
     expect(page.status).toBe(200);
     const sendId = "slackjob_0123456789abcdef";
-    const sent = await call(`/api/bots/${botId}/messages/guarded`, { method: "POST", local: true, body: {
+    const sent = await call(`/api/bots/${botId}/messages/guarded`, { method: "POST", local: true, relay: true, body: {
       threadId, text: "hello from Slack", sendId, expectedActiveLeafId: page.body.activeLeafId ?? null, expectedApprovalMode: "full",
     } });
     expect(sent.status, JSON.stringify(sent.body)).toBe(202);
-    expect((await call(`/api/bots/${botId}/requests/${sendId}?threadId=${threadId}`, { local: true })).status).toBe(200);
+    expect((await call(`/api/bots/${botId}/requests/${sendId}?threadId=${threadId}`, { local: true, relay: true })).status).toBe(200);
 
     const refused: Array<[string, string, unknown?]> = [
       ["PUT", "/api/config", { budgets: { monthlyUsd: 0 } }],
@@ -399,7 +405,7 @@ describe("hosted bridge in the full server", () => {
       expect(response.body.error).toMatch(/shared server/);
     }
     expect((await call("/api/auth/session", { cookie: admin })).status).toBe(200);
-    const bots = (await call("/api/bots?messages=0", { local: true })).body.bots;
+    const bots = (await call("/api/bots?messages=0", { local: true, relay: true })).body.bots;
     expect(bots.some((bot: any) => bot.name === "Rogue")).toBe(false);
     expect(bots.find((bot: any) => bot.id === botId).approvalMode).not.toBe("auto");
 

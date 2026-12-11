@@ -926,6 +926,8 @@ export const WORKSPACE_CREDENTIAL_ENV = [
   "OMB_CLOUD_AI_TOKEN", "OMB_CLOUD_X_TOKEN", "OMB_CLOUD_CONNECTED_APPS_GRANT",
   // Not credentials, but they point a shell-capable agent at app-owned state.
   "OMB_BROWSER_CONNECTION", "OMB_USER_DATA", "OMB_BOAT_API",
+  // Only the hosted worker may use the shared-workspace service relay. Bot engines must never inherit it.
+  "OMB_SERVICE_RELAY_TOKEN",
 ] as const;
 
 /** Operator secrets only this process reads, plus every `OMB_CLOUD_` var (the underscore leaves out OMB_CLOUDFLARED_PATH). */
